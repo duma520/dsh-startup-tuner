@@ -1,0 +1,9 @@
+node_modules/
+version/
+pnpm-lock.yaml
+package-lock.json
+yarn.lock
+*.log
+*.jsonl
+.DS_Store
+Thumbs.db

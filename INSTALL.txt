@@ -1,0 +1,67 @@
+dsh-startup-tuner v1.1.0 —— DSH 启动加速管家
+=================================================
+
+【它是什么】
+DSH（DeepSeek Harness）的启动观察、自动调优与自愈插件：
+- 记录每次真实冷启动的「进程启动 → 插件 apply → 首检」耗时，累计历史统计（P50/P95）并做回退检测；
+- 默认 autoTune: true：自动把当前 profile 补丁里 session-search-sqlite.config.warmup 设为 false，
+  关闭「启动期后台全量预热历史会话搜索索引」，首次搜索时按需建索引；写前备份，幂等可回退；
+- 只读扫描 npx 冷启动 MCP 与超大插件目录；
+- Windows 下巡检上一代 DSH 遗留的孤儿 node 服务（默认只报告，orphanPolicy: reap 才回收）。
+仅改用户 profile 补丁，不改 DSH 安装目录，不读凭据，不联网。
+
+【三步安装】
+前提：已安装 DSH 与 Node.js；发布验证环境 Windows + Node v24.22.3。
+
+第 1 步：确认插件目录
+  把本包解压得到的 dsh-startup-tuner 文件夹放到：
+    %USERPROFILE%\.dsh\plugins\dsh-startup-tuner
+  目录内应包含 package.json、cordis.patch.yml、lib\、tests\。
+
+第 2 步：在 DSH 中安装该本地目录
+  方式 A（插件管理工具）：
+    plugin_manager action=install_bundle target="%USERPROFILE%\.dsh\plugins\dsh-startup-tuner"
+    确认返回 application: applied（若返回需重启，则重启 DSH）。
+  方式 B（手工/开发环境）：
+    确认 %USERPROFILE%\.dsh\profiles\desktop\package.json 的 dsh.profile.bundles 含
+    "@duma520/dsh-startup-tuner"，并在 dependencies 里加 link 项指向插件目录，再 pnpm install。
+
+第 3 步：完全退出并重新启动 DSH，等待约 10 秒
+  首次运行若报告显示「本次已写入优化补丁（下次冷启动生效）」，需要再完全退出重启一次，
+  优化才对那一次冷启动生效（报告显示「优化已生效（补丁已存在）」）。
+
+【快速上手】
+1) 打开报告：%USERPROFILE%\.dsh\startup-tuner\report-latest.md
+2) 看第一节「启动计时」、第五节「孤儿进程巡检」、第六节「启动优化（自动应用）」。
+3) 首次默认 orphanPolicy: report（只报告不杀）。核对 PID 都是旧会话遗留后，再在
+   %USERPROFILE%\.dsh\profiles\desktop\cordis.patch.yml 顶层数组加：
+     - id: startup-tuner
+       name: "@duma520/dsh-startup-tuner"
+       config:
+         orphanPolicy: reap
+   保存后热重载插件或下次启动查看第五节结果是否 reaped、verifiedRemoved 是否等于被回收个数。
+4) 恢复默认（重新开启后台预热）：把 profile 补丁里的 warmup: false 改回 true，并把
+   startup-tuner 的 autoTune 设为 false（否则插件会再次改回 false），然后重启；
+   也可用 %USERPROFILE%\.dsh\startup-tuner\backups\ 下的 .bak 原样覆盖 profile 补丁。
+
+【验证是否生效】
+- report-latest.md 存在且时间接近刚才；latest.json 的 record.hostPid 等于当前 DSH 宿主 PID。
+- guard-latest.json：policy 为当前策略，action 为 reported / reaped / reap-failed / noop。
+- latest.json 的 optimization.status 为 applied（首次写入）或 already-applied（已生效）；
+  profile 补丁末尾有 session-search-sqlite.config.warmup: false；backups\ 下有修改前 .bak 备份。
+- 历史样本在 %USERPROFILE%\.dsh\startup-tuner\history.jsonl；只有真实冷启动才追加，
+  热重载不写历史。
+
+【配置速查】（写在 profile 的 startup-tuner 覆盖块 config 下）
+  enabled(默认 true) / delayMs(默认 5000) / keepHistory(默认 30) / keepReports(默认 10)
+  orphanPolicy(默认 report，可改 reap) / orphanIntervalMin(默认 30，0 表示只巡检一次)
+  fatDirMB(默认 200) / autoTune(默认 true) / profileDir(默认 ""，留空用 DSH_PROFILE_DIR)
+  详见 README.md「配置项详解」。
+
+【卸载 / 停用】
+- 临时停用：DSH 插件管理里禁用 include:startup-tuner，或配置写 enabled: false。
+- 彻底卸载：卸载 @duma520/dsh-startup-tuner，并删除 profile 配置里本插件的覆盖块。
+- 停止自动优化但保留插件：设 autoTune: false；已写入的 warmup: false 按上面「恢复默认」手动还原。
+- 数据目录 %USERPROFILE%\.dsh\startup-tuner 可保留作历史，也可自行删除。
+
+许可：MIT（见 LICENSE）。详细说明见 README.md，排错见 避坑指南.md。

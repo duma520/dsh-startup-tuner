@@ -1,0 +1,12 @@
+- insert:
+    - id: startup-tuner
+      name: '@duma520/dsh-startup-tuner'
+      config:
+        enabled: true
+        delayMs: 5000
+        keepHistory: 30
+        keepReports: 10
+        orphanPolicy: report
+        orphanIntervalMin: 30
+        fatDirMB: 200
+        autoTune: true
